@@ -740,6 +740,21 @@ let is_simple_construct : construct -> bool = function
 let is_package_typ ct =
   match ct.ptyp_desc with Ptyp_package _ -> true | _ -> false
 
+(* Both expressions and types can use syntax such as [x], [f(x)] and [(x, y)]. A
+   singleton list can also be a polymorphic variant type. *)
+let rec may_print_as_type e =
+  match e.pexp_desc with
+  | Pexp_ident _ | Pexp_pack _ | Pexp_extension _ | Pexp_function _ -> true
+  | Pexp_tuple xs -> List.for_all xs ~f:may_print_as_type
+  | Pexp_apply (({ pexp_desc = Pexp_ident _; _ } as fn), args) ->
+    printedStringAndFixityExpr fn = Normal
+    && List.for_all args ~f:(function
+      | Nolabel, arg -> may_print_as_type arg
+      | _ -> false)
+  | Pexp_construct _ ->
+    (match view_expr e with `list [ _ ] -> true | _ -> false)
+  | _ -> false
+
 let uncurriedTable = Hashtbl.create 42
 
 (* Determines if a list of expressions contains a single unit construct * e.g.
@@ -5399,6 +5414,15 @@ let createFormatter () =
                  ~postSpace:true
                  renderedChildren)
 
+        (* In an argument, [(x): int => f(x)] can constrain [x] to the arrow
+           type [int => f(x)]. Keep such constraints on the body. *)
+        method private callbackReturn body =
+          match body.pexp_desc with
+          | Pexp_constraint (e, ct)
+            when not (is_package_typ ct || may_print_as_type e) ->
+            e, Some (self#non_arrowed_core_type ct)
+          | _ -> body, None
+
         (* Format Pexp_fun expression: (a, b) => a + b;
          * Example: the `onClick` prop with Pexp_fun in
          *  <div
@@ -5451,14 +5475,7 @@ let createFormatter () =
           in
           (* Format `onClick={(event)` *)
           let propNameWithArgs = label propName argsList in
-          (* Pick constraints: (a, b) :string => ... * :string is the constraint
-             here *)
-          let return, optConstr =
-            match ret.pexp_desc with
-            | Pexp_constraint (e, ct) when not (is_package_typ ct) ->
-              e, Some (self#non_arrowed_core_type ct)
-            | _ -> ret, None
-          in
+          let return, optConstr = self#callbackReturn ret in
           let returnExpr, leftWrap =
             match self#letList return with
             | [ x ] ->
@@ -9755,11 +9772,11 @@ let createFormatter () =
                   (List.map ~f:self#attribute cbAttrs @ cbArgs)
               else makeList cbArgs
             in
-            let retCb, cbArgs =
-              match retCb.pexp_desc with
-              | Pexp_constraint (a, t) when not (is_package_typ t) ->
-                a, makeList [ cbArgs; atom ": "; self#core_type t ]
-              | _ -> retCb, cbArgs
+            let retCb, optConstr = self#callbackReturn retCb in
+            let cbArgs =
+              match optConstr with
+              | Some t -> makeList [ cbArgs; atom ": "; t ]
+              | None -> cbArgs
             in
             let theCallbackArg =
               match argLbl with
