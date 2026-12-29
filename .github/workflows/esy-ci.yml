@@ -28,7 +28,8 @@ jobs:
         ocaml-compiler:
           - 4.14.x
 
-    runs-on: ${{ matrix.os }}
+    # Keep the required check name while esy's OCaml 4.14.1 needs GCC < 15.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
 
     steps:
       - uses: actions/checkout@v7
