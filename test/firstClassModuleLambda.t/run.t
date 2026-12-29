@@ -37,20 +37,9 @@ Format lambdas whose body has a first-class-module package constraint (issue #29
 
 The formatted output must re-parse with the same meaning: the callbacks stay
 functions instead of collapsing into a constraint with an arrow type
-  $ refmt --parse re --print ml ./formatted.re
-  module type FOO  = sig val foo : string end
-  module type FOO_WITH_X  = sig val foo : string val x : int end
-  let some_foo =
-    some_foo_with_x |>
-      (Option.map
-         (fun ((module Foo_with_x)  : (module FOO_WITH_X)) -> ((module
-            Foo_with_x) : (module FOO))))
-  let r =
-    apply
-      (fun ((module X)  : (module FOO_WITH_X)) -> ((module X) : (module FOO)))
-      0
-  let s = apply (fun (x : int) -> (x + 1 : int)) 0
-  let f ((module X)  : (module FOO_WITH_X)) = ((module X) : (module FOO))
+  $ refmt --parse re --print ml ./input.re > before.ml
+  $ refmt --parse re --print ml ./formatted.re > after.ml
+  $ diff before.ml after.ml
 
 Formatting must be idempotent
   $ refmt ./formatted.re | diff ./formatted.re -
