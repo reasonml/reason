@@ -2,6 +2,7 @@
 ; want to ensure the output works in other systems
 
 (cram
+ (deps %{bin:ocamlc} %{bin:refmt})
  (enabled_if
   (and
    (or
